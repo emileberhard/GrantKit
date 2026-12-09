@@ -6,7 +6,7 @@ system prompt; the rest open the exact System Settings pane with a floating
 panel that the user drags the app from straight into the permission list —
 the flow popularized by OpenAI's Codex app (and Sky before it).
 
-Requires macOS 26+ or iOS 26+, with the Swift toolchain in Xcode 27.1.
+Requires macOS 26+ or iOS 26+, with the Swift toolchain in Xcode 27.2.
 The macOS Accessibility and Input Monitoring flows require an unsandboxed host.
 GrantKit does not grant permissions itself; the user and operating system decide.
 
