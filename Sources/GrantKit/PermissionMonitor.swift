@@ -17,12 +17,11 @@ public enum PermissionMonitor {
     ) async throws -> Bool {
         let clock = ContinuousClock()
         let deadline = clock.now + timeout
-        while !Task.isCancelled {
+        repeat {
+            guard !Task.isCancelled else { return false }
             if try await check() { return true }
-            guard clock.now < deadline else { return false }
-            do { try await Task.sleep(for: .milliseconds(500)) }
-            catch is CancellationError { return false }
-        }
+            try? await Task.sleep(until: min(deadline, clock.now + .milliseconds(500)))
+        } while clock.now < deadline
         return false
     }
     #endif
@@ -35,11 +34,12 @@ public enum PermissionMonitor {
     ) async -> Bool {
         let clock = ContinuousClock()
         let deadline = clock.now + timeout
-        while clock.now < deadline, !Task.isCancelled {
+        repeat {
+            guard !Task.isCancelled else { return false }
             if permission.isGranted { return true }
-            try? await Task.sleep(for: .milliseconds(500))
-        }
-        return permission.isGranted
+            try? await Task.sleep(until: min(deadline, clock.now + .milliseconds(500)))
+        } while clock.now < deadline
+        return false
     }
 
     /// Yields the current status immediately, then again whenever it changes.

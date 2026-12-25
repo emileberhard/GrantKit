@@ -84,6 +84,16 @@ import Testing
         #expect(!granted)
     }
 
+    @Test func timeoutDoesNotStartAnotherOwnerCheck() async throws {
+        var checks = 0
+        let granted = try await PermissionMonitor.waitForGrant(check: {
+            checks += 1
+            return checks > 1
+        }, timeout: .milliseconds(50))
+        #expect(!granted)
+        #expect(checks == 1)
+    }
+
     @Test func cancellationStopsProbing() async throws {
         let task = Task { @MainActor in
             try await PermissionMonitor.waitForGrant(check: { false })
