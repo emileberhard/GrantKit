@@ -94,6 +94,20 @@ import Testing
         #expect(checks == 1)
     }
 
+    @Test func dismissalWinsOverAnInFlightGrant() async throws {
+        let (requests, owner) = AsyncStream<CheckedContinuation<Bool, Never>>.makeStream()
+        let task = Task { @MainActor in
+            try await PermissionMonitor.waitForGrant {
+                await withCheckedContinuation { owner.yield($0) }
+            }
+        }
+        var iterator = requests.makeAsyncIterator()
+        let reply = try #require(await iterator.next())
+        task.cancel()
+        reply.resume(returning: true)
+        #expect(try await task.value == false)
+    }
+
     @Test func cancellationStopsProbing() async throws {
         let task = Task { @MainActor in
             try await PermissionMonitor.waitForGrant(check: { false })

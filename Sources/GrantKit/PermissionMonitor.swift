@@ -19,7 +19,7 @@ public enum PermissionMonitor {
         let deadline = clock.now + timeout
         repeat {
             guard !Task.isCancelled else { return false }
-            if try await check() { return true }
+            if try await check() { return !Task.isCancelled }
             try? await Task.sleep(until: min(deadline, clock.now + .milliseconds(500)))
         } while clock.now < deadline
         return false
