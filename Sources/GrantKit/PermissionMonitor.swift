@@ -15,14 +15,7 @@ public enum PermissionMonitor {
         check: @escaping @MainActor () async throws -> Bool,
         timeout: Duration = .seconds(180)
     ) async throws -> Bool {
-        let clock = ContinuousClock()
-        let deadline = clock.now + timeout
-        repeat {
-            guard !Task.isCancelled else { return false }
-            if try await check() { return !Task.isCancelled }
-            try? await Task.sleep(until: min(deadline, clock.now + .milliseconds(500)))
-        } while clock.now < deadline
-        return false
+        try await poll(timeout: timeout, check: check)
     }
     #endif
 
@@ -32,11 +25,19 @@ public enum PermissionMonitor {
         of permission: SystemPermission,
         timeout: Duration = .seconds(180)
     ) async -> Bool {
+        await poll(timeout: timeout) { permission.isGranted }
+    }
+
+    private static func poll<Failure: Error>(
+        timeout: Duration,
+        isolation: isolated (any Actor)? = #isolation,
+        check: () async throws(Failure) -> Bool
+    ) async throws(Failure) -> Bool {
         let clock = ContinuousClock()
         let deadline = clock.now + timeout
         repeat {
             guard !Task.isCancelled else { return false }
-            if permission.isGranted { return true }
+            if try await check() { return !Task.isCancelled }
             try? await Task.sleep(until: min(deadline, clock.now + .milliseconds(500)))
         } while clock.now < deadline
         return false

@@ -14,7 +14,8 @@ public enum PermissionGuide {
         if permission == .microphone {
             return await AVCaptureDevice.requestAccess(for: .audio)
         }
-        // This check cannot throw: the own-process API supplies a Boolean.
+        // This check cannot throw, so the only error is cancellation before the
+        // wait starts, which grants nothing.
         return (try? await guide(
             to: .system(permission), app: .main, timeout: timeout,
             check: { permission.isGranted }
