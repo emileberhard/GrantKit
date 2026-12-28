@@ -1,3 +1,5 @@
+export DEVELOPER_DIR := shell('scripts/select-xcode')
+
 default:
     @just --list
 
