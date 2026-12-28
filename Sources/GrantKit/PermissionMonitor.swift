@@ -30,8 +30,7 @@ public enum PermissionMonitor {
 
     private static func poll<Failure: Error>(
         timeout: Duration,
-        isolation: isolated (any Actor)? = #isolation,
-        check: () async throws(Failure) -> Bool
+        check: @Sendable () async throws(Failure) -> Bool
     ) async throws(Failure) -> Bool {
         let clock = ContinuousClock()
         let deadline = clock.now + timeout
