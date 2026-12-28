@@ -4,6 +4,8 @@ import AVFoundation
 
 @MainActor
 public enum PermissionGuide {
+    private static weak var activePanel: GuidancePanelController?
+
     /// Requests a permission for the calling app. Existing grants are never reset.
     @discardableResult
     public static func request(
@@ -33,11 +35,13 @@ public enum PermissionGuide {
         timeout: Duration = .seconds(180),
         check: @escaping @MainActor () async throws -> Bool
     ) async throws -> Bool {
-        try Task.checkCancellation()
         if try await check() { return true }
+        try Task.checkCancellation()
+        activePanel?.close()
         NSWorkspace.shared.open(pane.settingsURL)
         let wait = Task { try await PermissionMonitor.waitForGrant(check: check, timeout: timeout) }
         let panel = GuidancePanelController(permission: pane, app: app, flyingFrom: mouseSourceFrame()) { wait.cancel() }
+        activePanel = panel
         panel.show()
         defer { wait.cancel(); panel.dismiss() }
         return try await withTaskCancellationHandler {

@@ -10,7 +10,7 @@ import SwiftUI
 final class GuidancePanelController: NSObject {
     private let panel: NSPanel
     private let panelState = GuidancePanelState()
-    private let onUserDismiss: () -> Void
+    private let onClose: () -> Void
 
     private enum Phase {
         case waitingForSettings(source: CGRect)
@@ -26,10 +26,10 @@ final class GuidancePanelController: NSObject {
         permission: PermissionPane,
         app: AppIdentity,
         flyingFrom source: CGRect,
-        onUserDismiss: @escaping () -> Void
+        onClose: @escaping () -> Void
     ) {
         phase = .waitingForSettings(source: source)
-        self.onUserDismiss = onUserDismiss
+        self.onClose = onClose
         panel = NSPanel(
             contentRect: .zero,
             styleMask: [.borderless, .nonactivatingPanel],
@@ -47,7 +47,7 @@ final class GuidancePanelController: NSObject {
         panel.animationBehavior = .none
 
         let hosting = NSHostingView(rootView: GuidancePanelView(permission: permission, app: app, state: panelState) { [weak self] in
-            self?.userDismissed()
+            self?.close()
         })
         hosting.setFrameSize(hosting.fittingSize)
         panel.contentView = hosting
@@ -70,9 +70,9 @@ final class GuidancePanelController: NSObject {
         panel.contentView = nil
     }
 
-    private func userDismissed() {
+    func close() {
         dismiss()
-        onUserDismiss()
+        onClose()
     }
 
     // MARK: Following System Settings
@@ -85,7 +85,7 @@ final class GuidancePanelController: NSObject {
             if SettingsWindowLocator.isSettingsRunning {
                 settingsSeenRunning = true
             } else if settingsSeenRunning {
-                userDismissed()
+                close()
                 return
             }
 

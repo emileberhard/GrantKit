@@ -38,7 +38,8 @@ import GrantKit
 // Check
 if SystemPermission.accessibility.isGranted { ... }
 
-// Guided request — resolves when granted, dismissed, or timed out
+// Guided request — resolves when granted, dismissed, replaced by another
+// guided request, or timed out
 let granted = await PermissionGuide.request(.inputMonitoring)
 
 // Observe for a settings screen
