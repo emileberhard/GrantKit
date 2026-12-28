@@ -144,10 +144,7 @@ public struct PermissionStep: View {
     }
 
     private static var appName: String {
-        let info = Bundle.main
-        return (info.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
-            ?? (info.object(forInfoDictionaryKey: "CFBundleName") as? String)
-            ?? String(localized: "This app", bundle: #bundle, comment: "Stands in for the app's name when its bundle has none.")
+        Bundle.main.declaredName ?? String(localized: "This app", bundle: #bundle, comment: "Stands in for the app's name when its bundle has none.")
     }
 }
 #endif

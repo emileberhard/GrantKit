@@ -48,25 +48,15 @@ public enum SystemPermission: String, CaseIterable, Identifiable, Sendable {
 
     /// Deep link to this permission's pane in System Settings.
     public var settingsURL: URL {
-        URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?\(paneAnchor)")!
+        .privacySettings(anchor: paneAnchor)
     }
 
-    var paneAnchor: String {
+    private var paneAnchor: String {
         switch self {
         case .microphone: "Privacy_Microphone"
         case .accessibility: "Privacy_Accessibility"
         case .inputMonitoring: "Privacy_ListenEvent"
         case .screenRecording: "Privacy_ScreenCapture"
-        }
-    }
-
-    /// The service name `tccutil` uses for this permission.
-    var tccServiceName: String {
-        switch self {
-        case .microphone: "Microphone"
-        case .accessibility: "Accessibility"
-        case .inputMonitoring: "ListenEvent"
-        case .screenRecording: "ScreenCapture"
         }
     }
 }

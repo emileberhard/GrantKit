@@ -16,9 +16,14 @@ public enum PermissionPane: Sendable {
     public var settingsURL: URL {
         switch self {
         case .system(let permission): permission.settingsURL
-        case .fullDiskAccess:
-            URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles")!
+        case .fullDiskAccess: .privacySettings(anchor: "Privacy_AllFiles")
         }
+    }
+}
+
+extension URL {
+    static func privacySettings(anchor: String) -> URL {
+        URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?\(anchor)")!
     }
 }
 #endif

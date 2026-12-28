@@ -16,10 +16,10 @@ public struct AppIdentity: Sendable {
     /// The current app.
     public static var main: AppIdentity {
         let bundle = Bundle.main
-        let displayName = bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
-            ?? bundle.object(forInfoDictionaryKey: kCFBundleNameKey as String) as? String
-            ?? bundle.bundleURL.deletingPathExtension().lastPathComponent
-        return AppIdentity(displayName: displayName, bundleURL: bundle.bundleURL)
+        return AppIdentity(
+            displayName: bundle.declaredName ?? bundle.bundleURL.deletingPathExtension().lastPathComponent,
+            bundleURL: bundle.bundleURL
+        )
     }
 
     @MainActor
