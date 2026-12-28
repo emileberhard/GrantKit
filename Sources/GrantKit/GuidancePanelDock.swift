@@ -39,7 +39,10 @@ struct GuidancePanelDock {
             origin.y = window.minY + 16
             direction = .up
         }
-        origin.x = max(origin.x, visible.minX + 8)
+        origin.x = min(
+            max(origin.x, visible.minX + 8),
+            visible.maxX - panelSize.width - 8
+        )
         origin.y = min(
             max(origin.y, visible.minY + 8),
             visible.maxY - panelSize.height - 8

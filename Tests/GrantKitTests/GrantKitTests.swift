@@ -87,9 +87,13 @@ import Testing
         #expect(dock.arrowDirection == .up)
     }
 
-    @Test func panelStaysOnScreenBesideALowWindow() {
-        let dock = placement(beside: CGRect(x: 500, y: -500, width: 720, height: 600))
-        #expect(dock.frame.minY == 8)
+    @Test func panelStaysOnScreenWhereverTheWindowIs() {
+        for x in stride(from: screen.minX - 700, to: screen.maxX, by: 20) {
+            for y in stride(from: screen.minY - 580, to: screen.maxY, by: 40) {
+                let settings = CGRect(x: x, y: y, width: 720, height: 600)
+                #expect(screen.contains(placement(beside: settings).frame), "\(settings)")
+            }
+        }
     }
 }
 
