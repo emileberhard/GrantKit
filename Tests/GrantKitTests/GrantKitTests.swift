@@ -147,17 +147,18 @@ import Testing
         #expect(checks == 1)
     }
 
-    @Test func dismissalWinsOverAnInFlightGrant() async throws {
-        let (requests, owner) = AsyncStream<CheckedContinuation<Bool, Never>>.makeStream()
+    @Test(arguments: [.success(true), .success(false), .failure(CancellationError())] as [Result<Bool, any Error>])
+    func dismissalWinsOverAnInFlightCheck(outcome: Result<Bool, any Error>) async throws {
+        let (requests, owner) = AsyncStream<CheckedContinuation<Bool, any Error>>.makeStream()
         let task = Task { @MainActor in
             try await PermissionMonitor.waitForGrant {
-                await withCheckedContinuation { owner.yield($0) }
+                try await withCheckedThrowingContinuation { owner.yield($0) }
             }
         }
         var iterator = requests.makeAsyncIterator()
         let reply = try #require(await iterator.next())
         task.cancel()
-        reply.resume(returning: true)
+        reply.resume(with: outcome)
         #expect(try await task.value == false)
     }
 

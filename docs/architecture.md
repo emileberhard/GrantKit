@@ -13,8 +13,8 @@ An unavailable check throws instead of becoming a fabricated denial or grant.
 The request owns its polling task and panel lifetime. Owner checks must bound
 their work and cooperate with cancellation: the initial check runs before the
 polling deadline starts, and the deadline is tested between completed checks.
-Cleanup waits for the active owner check to finish; its errors, including
-cancellation errors, propagate. A single direct check is sufficient for the
+Cleanup waits for the active owner check to finish; its errors propagate, except
+that a dismissed or cancelled wait turns the check's cancellation into `false`. A single direct check is sufficient for the
 calling app, while external owners supply the operation they already control.
 A global permission registry or background daemon would add ownership without
 improving this request.

@@ -54,8 +54,8 @@ and `.fullDiskAccess` are settings destinations; they do not imply that the
 presenting app can query another app's authorization. Owner checks must bound
 their own work and cooperate with cancellation. The initial check runs before
 the polling timeout starts; polling checks its deadline between completed
-checks. Check errors propagate, including cancellation errors when guidance is
-dismissed. Full Disk Access needs a concrete, bounded protected-file probe owned
+checks. Check errors propagate; dismissing the guidance returns `false`, even
+while a check is running. Full Disk Access needs a concrete, bounded protected-file probe owned
 by the application, not a guessed global API.
 
 Microphone requests require `NSMicrophoneUsageDescription` in the host app's

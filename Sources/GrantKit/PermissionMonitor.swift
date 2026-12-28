@@ -15,7 +15,11 @@ public enum PermissionMonitor {
         check: @escaping @MainActor () async throws -> Bool,
         timeout: Duration = .seconds(180)
     ) async throws -> Bool {
-        try await poll(timeout: timeout, check: check)
+        do {
+            return try await poll(timeout: timeout, check: check)
+        } catch is CancellationError where Task.isCancelled {
+            return false
+        }
     }
     #endif
 
