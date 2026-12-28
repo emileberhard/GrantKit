@@ -147,6 +147,20 @@ import os
         }
     }
 
+    @Test func completedOwnerCheckCanOutlastThePollingDeadline() async throws {
+        let granted = try await PermissionMonitor.waitForGrant(check: {
+            await Task.yield()
+            return true
+        }, timeout: .zero)
+        #expect(granted)
+    }
+
+    @Test func independentOwnerCancellationPropagates() async {
+        await #expect(throws: CancellationError.self) {
+            try await PermissionMonitor.waitForGrant(check: { throw CancellationError() })
+        }
+    }
+
     @Test func expiredNegativeProbeDoesNotGrant() async throws {
         let granted = try await PermissionMonitor.waitForGrant(check: { false }, timeout: .zero)
         #expect(!granted)
