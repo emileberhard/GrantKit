@@ -44,17 +44,17 @@ import Testing
 
 @Suite @MainActor struct FlightTests {
     @Test func flightEndsAtDestination() {
-        let start = CGRect(x: 0, y: 0, width: 32, height: 32)
         let end = CGRect(x: 600, y: 400, width: 520, height: 120)
-        let landed = GuidancePanelController.Flight.interpolate(from: start, to: end, progress: 1)
-        #expect(landed.integral == end.integral)
+        let flight = GuidancePanelController.Flight(source: CGPoint(x: 16, y: 16), destination: end)
+        #expect(flight.frame(progress: 1).integral == end)
     }
 
     @Test func flightArcLiftsAboveTheStraightLine() {
-        let start = CGRect(x: 0, y: 0, width: 32, height: 32)
-        let end = CGRect(x: 600, y: 0, width: 32, height: 32)
-        let midway = GuidancePanelController.Flight.interpolate(from: start, to: end, progress: 0.5)
-        #expect(midway.midY > start.midY)
+        let flight = GuidancePanelController.Flight(
+            source: CGPoint(x: 16, y: 16),
+            destination: CGRect(x: 600, y: 0, width: 32, height: 32)
+        )
+        #expect(flight.frame(progress: 0.5).midY > 16)
     }
 }
 #endif

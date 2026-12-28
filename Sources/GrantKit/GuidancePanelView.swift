@@ -1,29 +1,11 @@
 #if os(macOS)
-import Observation
 import SwiftUI
 
-/// Where the guidance panel sits relative to the permission list, which
-/// decides where the drag arrow points and on which side of the chip it sits.
-enum GuidanceArrowDirection {
-    case left
-    case right
-    case up
-
-    var systemImage: String {
-        switch self {
-        case .left: "arrow.left"
-        case .right: "arrow.right"
-        case .up: "arrow.up"
-        }
-    }
-}
-
-/// Live view state owned by the panel controller: the dock position (and so
-/// the arrow) can change while the panel follows the Settings window.
-@MainActor
-@Observable
-final class GuidancePanelState {
-    var arrowDirection: GuidanceArrowDirection = .right
+/// Where the drag arrow points, from the panel toward the permission list.
+enum GuidanceArrowDirection: String {
+    case left = "arrow.left"
+    case right = "arrow.right"
+    case up = "arrow.up"
 }
 
 /// Content of the floating guidance panel: the instruction, the draggable
@@ -32,8 +14,8 @@ final class GuidancePanelState {
 struct GuidancePanelView: View {
     let permission: PermissionPane
     let app: AppIdentity
-    let state: GuidancePanelState
-    let onClose: () -> Void
+    var arrowDirection = GuidanceArrowDirection.right
+    var onClose: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -51,12 +33,12 @@ struct GuidancePanelView: View {
                 .accessibilityLabel(Text("Close", bundle: #bundle, comment: "Closes the floating permission guidance panel."))
             }
             HStack(spacing: 12) {
-                if state.arrowDirection == .left {
+                if arrowDirection == .left {
                     arrow
                 }
                 AppDragChip(app: app)
                     .frame(height: 44)
-                if state.arrowDirection != .left {
+                if arrowDirection != .left {
                     arrow
                 }
             }
@@ -66,15 +48,12 @@ struct GuidancePanelView: View {
         // (and to hug a corner when resting inside it); the instruction
         // wraps to two lines instead of stretching the panel wide.
         .frame(width: 360)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(.separator, lineWidth: 1)
-        )
+        .background(.regularMaterial, in: .rect(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.separator))
     }
 
     private var arrow: some View {
-        Image(systemName: state.arrowDirection.systemImage)
+        Image(systemName: arrowDirection.rawValue)
             .font(.system(size: 20, weight: .bold))
             .foregroundStyle(.tint)
             .frame(width: 24)

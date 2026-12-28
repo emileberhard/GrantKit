@@ -1,6 +1,5 @@
 #if os(macOS)
 import AppKit
-import QuartzCore
 import SwiftUI
 
 /// The floating guidance panel: a borderless, non-activating window that
@@ -8,25 +7,28 @@ import SwiftUI
 /// the user drags the app into the permission list.
 @MainActor
 final class GuidancePanelController: NSObject {
-    private let panel: NSPanel
-    private let panelState = GuidancePanelState()
+    private enum Phase {
+        case waitingForSettings
+        case flying(Flight)
+        case docked
+    }
+
+    private let panel = NSPanel(
+        contentRect: .zero,
+        styleMask: [.borderless, .nonactivatingPanel],
+        backing: .buffered,
+        defer: false
+    )
+    private let content: NSHostingView<GuidancePanelView>
     private let onUserDismiss: () -> Void
 
+    private var phase = Phase.waitingForSettings
     private var followTask: Task<Void, Never>?
     private var displayLink: CADisplayLink?
-    private var flight: Flight?
-    private var pendingSourceFrame: CGRect?
-    private var isPresented = false
-    private var isDismissed = false
 
     init(permission: PermissionPane, app: AppIdentity, onUserDismiss: @escaping () -> Void) {
+        content = NSHostingView(rootView: GuidancePanelView(permission: permission, app: app))
         self.onUserDismiss = onUserDismiss
-        panel = NSPanel(
-            contentRect: .zero,
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
-        )
         super.init()
 
         panel.isOpaque = false
@@ -37,28 +39,22 @@ final class GuidancePanelController: NSObject {
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         panel.animationBehavior = .none
 
-        let hosting = NSHostingView(rootView: GuidancePanelView(permission: permission, app: app, state: panelState) { [weak self] in
-            self?.userDismissed()
-        })
-        hosting.setFrameSize(hosting.fittingSize)
-        panel.contentView = hosting
-        panel.setContentSize(hosting.fittingSize)
+        content.rootView.onClose = { [weak self] in self?.userDismissed() }
+        panel.contentView = content
+        panel.setContentSize(content.fittingSize)
     }
 
-    func show(flyingFrom sourceFrame: CGRect?) {
-        pendingSourceFrame = sourceFrame
-        followTask = Task { [weak self] in
-            await self?.follow()
-        }
+    /// Flies in from the mouse, where the user just clicked, once System
+    /// Settings has a window.
+    func show() {
+        let source = NSEvent.mouseLocation
+        followTask = Task { await follow(flyingFrom: source) }
     }
 
     func dismiss() {
-        guard !isDismissed else { return }
-        isDismissed = true
         followTask?.cancel()
-        stopFlight()
+        displayLink?.invalidate()
         panel.orderOut(nil)
-        panel.contentView = nil
     }
 
     private func userDismissed() {
@@ -70,47 +66,36 @@ final class GuidancePanelController: NSObject {
 
     /// Repositions against the System Settings window until dismissed, and
     /// ends the whole flow when the user quits System Settings.
-    private func follow() async {
-        var settingsSeenRunning = false
+    private func follow(flyingFrom source: CGPoint) async {
+        var settingsHasRun = false
         while !Task.isCancelled {
-            if SettingsWindowLocator.isSettingsRunning {
-                settingsSeenRunning = true
-            } else if settingsSeenRunning {
+            if let settings = SettingsWindow.app {
+                settingsHasRun = true
+                update(for: SettingsWindow.frontmost(of: settings), flyingFrom: source)
+            } else if settingsHasRun {
                 userDismissed()
-                return
             }
-
-            if let snapshot = SettingsWindowLocator.frontmostWindow() {
-                dock(to: snapshot)
-            } else if isPresented, flight == nil {
-                // Settings lost frontmost or has no usable window; hide until
-                // it comes back rather than floating over unrelated apps.
-                panel.orderOut(nil)
-            }
-
             try? await Task.sleep(for: .milliseconds(150))
         }
     }
 
-    private func dock(to snapshot: SettingsWindowLocator.Snapshot) {
-        let target = dockFrame(for: snapshot)
-
-        guard isPresented else {
-            isPresented = true
-            if let sourceFrame = pendingSourceFrame {
-                startFlight(from: sourceFrame, to: target)
-            } else {
-                panel.setFrame(target, display: true)
-                panel.orderFrontRegardless()
-            }
-            return
-        }
-
-        if flight != nil {
-            flight?.destination = target
-        } else {
+    private func update(for window: SettingsWindow?, flyingFrom source: CGPoint) {
+        let target = window.map { dock(to: $0) }
+        switch (phase, target) {
+        case (.waitingForSettings, let target?):
+            startFlight(from: source, to: target)
+        case (.flying(var flight), let target?):
+            flight.destination = target
+            phase = .flying(flight)
+        case (.docked, let target?):
             panel.setFrameOrigin(target.origin)
             panel.orderFrontRegardless()
+        case (.docked, nil):
+            // Settings lost frontmost or has no usable window; hide until
+            // it comes back rather than floating over unrelated apps.
+            panel.orderOut(nil)
+        case (_, nil):
+            break
         }
     }
 
@@ -128,30 +113,28 @@ final class GuidancePanelController: NSObject {
     /// only if both fail does it rest inside the window, tucked into its
     /// bottom-right corner with the up-arrow pointing at the list above.
     /// Always clamped to the visible frame.
-    private func dockFrame(for snapshot: SettingsWindowLocator.Snapshot) -> CGRect {
-        let size = panel.frame.size
+    private func dock(to window: SettingsWindow) -> CGRect {
+        let size = content.fittingSize
+        let bounds = window.visibleScreenFrame.insetBy(dx: 8, dy: 8)
         var direction = GuidanceArrowDirection.right
         var origin = CGPoint(
-            x: snapshot.frame.minX + Self.settingsSidebarWidth - size.width,
-            y: snapshot.frame.maxY - size.height - 72
+            x: window.frame.minX + Self.settingsSidebarWidth - size.width,
+            y: window.frame.maxY - size.height - 72
         )
-        if origin.x < snapshot.visibleFrame.minX + 8 {
-            origin.x = snapshot.frame.maxX + 12
+        if origin.x < bounds.minX {
+            origin.x = window.frame.maxX + 12
             direction = .left
         }
-        if origin.x + size.width > snapshot.visibleFrame.maxX - 8 {
-            origin.x = snapshot.frame.maxX - size.width - 20
-            origin.y = snapshot.frame.minY + 16
+        if origin.x + size.width > bounds.maxX {
+            origin.x = window.frame.maxX - size.width - 20
+            origin.y = window.frame.minY + 16
             direction = .up
         }
-        if panelState.arrowDirection != direction {
-            panelState.arrowDirection = direction
+        if content.rootView.arrowDirection != direction {
+            content.rootView.arrowDirection = direction
         }
-        origin.x = max(origin.x, snapshot.visibleFrame.minX + 8)
-        origin.y = min(
-            max(origin.y, snapshot.visibleFrame.minY + 8),
-            snapshot.visibleFrame.maxY - size.height - 8
-        )
+        origin.x = max(origin.x, bounds.minX)
+        origin.y = min(max(origin.y, bounds.minY), bounds.maxY - size.height)
         return CGRect(origin: origin, size: size)
     }
 
@@ -162,77 +145,47 @@ final class GuidancePanelController: NSObject {
     /// link (not an async loop) because window-frame animation must step at
     /// display refresh rate to look right.
     struct Flight {
-        let start: CGRect
-        var destination: CGRect
-        let startTime = CACurrentMediaTime()
         static let duration: TimeInterval = 0.72
 
-        var isFinished: Bool { CACurrentMediaTime() - startTime >= Self.duration }
+        let source: CGPoint
+        var destination: CGRect
+        let startTime = CACurrentMediaTime()
 
-        func frame() -> CGRect {
-            let elapsed = max(0, CACurrentMediaTime() - startTime)
-            let omega = (2 * Double.pi) / Self.duration
-            let progress = min(1, 1 - exp(-omega * elapsed) * (1 + omega * elapsed))
-            return Self.interpolate(from: start, to: destination, progress: progress)
-        }
-
-        static func interpolate(from start: CGRect, to end: CGRect, progress: Double) -> CGRect {
-            let p = CGFloat(progress)
-            let size = CGSize(
-                width: start.width + (end.width - start.width) * p,
-                height: start.height + (end.height - start.height) * p
-            )
-            let s = CGPoint(x: start.midX, y: start.midY)
-            let e = CGPoint(x: end.midX, y: end.midY)
-            let distance = hypot(e.x - s.x, e.y - s.y)
-            let lift = min(140, max(44, distance * 0.18))
-            let control = CGPoint(x: (s.x + e.x) / 2, y: max(s.y, e.y) + lift)
-            let q = 1 - p
+        func frame(progress: CGFloat) -> CGRect {
+            let lift = min(140, max(44, hypot(destination.midX - source.x, destination.midY - source.y) * 0.18))
+            let peak = CGPoint(x: (source.x + destination.midX) / 2, y: max(source.y, destination.midY) + lift)
+            func along(_ from: CGFloat, _ to: CGFloat) -> CGFloat { from + (to - from) * progress }
+            let size = CGSize(width: along(32, destination.width), height: along(32, destination.height))
             let center = CGPoint(
-                x: q * q * s.x + 2 * q * p * control.x + p * p * e.x,
-                y: q * q * s.y + 2 * q * p * control.y + p * p * e.y
+                x: along(along(source.x, peak.x), along(peak.x, destination.midX)),
+                y: along(along(source.y, peak.y), along(peak.y, destination.midY))
             )
-            return CGRect(
-                x: center.x - size.width / 2,
-                y: center.y - size.height / 2,
-                width: size.width,
-                height: size.height
-            )
+            return CGRect(x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width, height: size.height)
         }
     }
 
-    private func startFlight(from sourceFrame: CGRect, to target: CGRect) {
-        flight = Flight(start: sourceFrame, destination: target)
-        panel.alphaValue = 0.9
-        panel.setFrame(sourceFrame, display: false)
+    private func startFlight(from source: CGPoint, to target: CGRect) {
+        phase = .flying(Flight(source: source, destination: target))
+        stepFlight()
         panel.orderFrontRegardless()
-
-        let link = panel.displayLink(target: self, selector: #selector(stepFlight))
-        link.add(to: .main, forMode: .common)
-        displayLink = link
+        displayLink = panel.displayLink(target: self, selector: #selector(stepFlight))
+        displayLink?.add(to: .main, forMode: .common)
     }
 
     @objc
     private func stepFlight() {
-        guard let flight else {
-            stopFlight()
-            return
-        }
-        if flight.isFinished {
+        guard case .flying(let flight) = phase else { return }
+        let elapsed = CACurrentMediaTime() - flight.startTime
+        guard elapsed < Flight.duration else {
+            displayLink?.invalidate()
+            phase = .docked
             panel.alphaValue = 1
             panel.setFrame(flight.destination, display: true)
-            self.flight = nil
-            stopFlight()
             return
         }
-        let frame = flight.frame()
-        panel.alphaValue = 0.9 + 0.1 * min(1, (CACurrentMediaTime() - flight.startTime) / Flight.duration)
-        panel.setFrame(frame, display: true)
-    }
-
-    private func stopFlight() {
-        displayLink?.invalidate()
-        displayLink = nil
+        panel.alphaValue = 0.9 + 0.1 * elapsed / Flight.duration
+        let progress = Spring(response: Flight.duration, dampingRatio: 1).value(target: 1.0, time: elapsed)
+        panel.setFrame(flight.frame(progress: progress), display: true)
     }
 }
 #endif

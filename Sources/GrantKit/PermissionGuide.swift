@@ -37,18 +37,13 @@ public enum PermissionGuide {
         NSWorkspace.shared.open(pane.settingsURL)
         let wait = Task { try await PermissionMonitor.waitForGrant(check: check, timeout: timeout) }
         let panel = GuidancePanelController(permission: pane, app: app) { wait.cancel() }
-        panel.show(flyingFrom: mouseSourceFrame())
+        panel.show()
         defer { wait.cancel(); panel.dismiss() }
         return try await withTaskCancellationHandler {
             try await wait.value
         } onCancel: {
             wait.cancel()
         }
-    }
-
-    private static func mouseSourceFrame() -> CGRect {
-        let mouse = NSEvent.mouseLocation
-        return CGRect(x: mouse.x - 16, y: mouse.y - 16, width: 32, height: 32)
     }
 }
 #endif
