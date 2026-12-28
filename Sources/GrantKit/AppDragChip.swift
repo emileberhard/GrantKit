@@ -1,7 +1,6 @@
 #if os(macOS)
 import AppKit
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// The draggable app card. Dragging provides the app bundle's file URL,
 /// which the System Settings permission lists accept as a drop.
@@ -15,7 +14,7 @@ struct AppDragChip: NSViewRepresentable {
     func updateNSView(_ nsView: AppDragChipView, context: Context) {}
 }
 
-final class AppDragChipView: NSView, NSDraggingSource, NSPasteboardItemDataProvider {
+final class AppDragChipView: NSView, NSDraggingSource {
     private let app: AppIdentity
     private let row = NSView()
 
@@ -34,24 +33,12 @@ final class AppDragChipView: NSView, NSDraggingSource, NSPasteboardItemDataProvi
 
     override func mouseDown(with event: NSEvent) {
         let item = NSPasteboardItem()
-        item.setDataProvider(self, forTypes: [.fileURL])
+        item.setData(app.bundleURL.dataRepresentation, forType: .fileURL)
 
         let draggingItem = NSDraggingItem(pasteboardWriter: item)
         draggingItem.setDraggingFrame(row.frame, contents: dragImage())
 
-        let session = beginDraggingSession(with: [draggingItem], event: event, source: self)
-        session.animatesToStartingPositionsOnCancelOrFail = true
-    }
-
-    // MARK: NSPasteboardItemDataProvider
-
-    func pasteboard(
-        _ pasteboard: NSPasteboard?,
-        item: NSPasteboardItem,
-        provideDataForType type: NSPasteboard.PasteboardType
-    ) {
-        guard type == .fileURL else { return }
-        item.setData(app.bundleURL.dataRepresentation, forType: .fileURL)
+        beginDraggingSession(with: [draggingItem], event: event, source: self)
     }
 
     // MARK: NSDraggingSource
@@ -81,7 +68,7 @@ final class AppDragChipView: NSView, NSDraggingSource, NSPasteboardItemDataProvi
         row.translatesAutoresizingMaskIntoConstraints = false
         addSubview(row)
 
-        let iconView = NSImageView(image: app.icon)
+        let iconView = NSImageView(image: NSWorkspace.shared.icon(forFile: app.bundleURL.path))
         iconView.imageScaling = .scaleProportionallyUpOrDown
         iconView.translatesAutoresizingMaskIntoConstraints = false
         row.addSubview(iconView)

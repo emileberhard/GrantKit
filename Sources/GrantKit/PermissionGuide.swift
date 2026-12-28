@@ -6,19 +6,12 @@ import AVFoundation
 public enum PermissionGuide {
     /// Requests a permission for the calling app. Existing grants are never reset.
     @discardableResult
-    public static func request(
-        _ permission: SystemPermission,
-        timeout: Duration = .seconds(180)
-    ) async -> Bool {
-        if permission.isGranted { return true }
+    public static func request(_ permission: SystemPermission) async -> Bool {
         if permission == .microphone {
             return await AVCaptureDevice.requestAccess(for: .audio)
         }
         // This check cannot throw: the own-process API supplies a Boolean.
-        return (try? await guide(
-            to: .system(permission), app: .main, timeout: timeout,
-            check: { permission.isGranted }
-        )) ?? false
+        return (try? await guide(to: .system(permission), app: .main) { permission.isGranted }) ?? false
     }
 
     /// Guides approval for an explicit owner. The check must run through that
@@ -29,16 +22,15 @@ public enum PermissionGuide {
     public static func guide(
         to pane: PermissionPane,
         app: AppIdentity,
-        timeout: Duration = .seconds(180),
         check: @escaping @MainActor () async throws -> Bool
     ) async throws -> Bool {
         try Task.checkCancellation()
         if try await check() { return true }
         NSWorkspace.shared.open(pane.settingsURL)
-        let wait = Task { try await PermissionMonitor.waitForGrant(check: check, timeout: timeout) }
+        let wait = Task { try await PermissionMonitor.waitForGrant(check: check) }
         let panel = GuidancePanelController(permission: pane, app: app) { wait.cancel() }
         panel.show()
-        defer { wait.cancel(); panel.dismiss() }
+        defer { panel.dismiss() }
         return try await withTaskCancellationHandler {
             try await wait.value
         } onCancel: {

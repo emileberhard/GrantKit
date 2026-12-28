@@ -4,37 +4,16 @@ import UIKit
 
 /// An iOS privacy permission that GrantKit can check and guide the user
 /// through granting.
-public enum SystemPermission: String, CaseIterable, Identifiable, Sendable {
+public enum SystemPermission: Sendable {
     case microphone
 
-    public var id: String { rawValue }
-
-    /// The name iOS uses for this permission in Settings.
-    public var title: LocalizedStringResource {
-        switch self {
-        case .microphone: LocalizedStringResource("Microphone", bundle: #bundle, comment: "The Microphone permission as Settings names it.")
-        }
-    }
-
     public var status: PermissionStatus {
-        switch self {
-        case .microphone:
-            switch AVAudioApplication.shared.recordPermission {
-            case .granted: .granted
-            case .denied: .denied
-            case .undetermined: .notDetermined
-            @unknown default: .denied
-            }
+        switch AVAudioApplication.shared.recordPermission {
+        case .granted: .granted
+        case .denied: .denied
+        case .undetermined: .notDetermined
+        @unknown default: .denied
         }
-    }
-
-    /// Whether the permission is currently granted.
-    public var isGranted: Bool { status == .granted }
-
-    /// The app's own page in the Settings app, where every permission toggle
-    /// lives on iOS.
-    public var settingsURL: URL {
-        URL(string: UIApplication.openSettingsURLString)!
     }
 }
 
@@ -42,5 +21,30 @@ public enum PermissionStatus: Sendable {
     case notDetermined
     case denied
     case granted
+}
+
+@MainActor
+public enum PermissionGuide {
+    /// Requests `permission` and resolves once the outcome is known.
+    ///
+    /// - A `.notDetermined` permission shows the system prompt (the host app
+    ///   must declare the matching usage-description key, or iOS terminates
+    ///   it) and resolves with the user's answer.
+    /// - A `.denied` permission opens the app's page in Settings and resolves
+    ///   `false` immediately: iOS terminates the app when the toggle flips,
+    ///   so a fresh grant is only observable after relaunch. Derive setup
+    ///   flows from persistent state so they resume at the right step.
+    @discardableResult
+    public static func request(_ permission: SystemPermission) async -> Bool {
+        switch permission.status {
+        case .granted:
+            return true
+        case .notDetermined:
+            return await AVAudioApplication.requestRecordPermission()
+        case .denied:
+            _ = await UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)
+            return false
+        }
+    }
 }
 #endif

@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 
 /// Observes permission status by polling.
@@ -5,64 +6,40 @@ import Foundation
 /// Polling instead of the undocumented `com.apple.accessibility.api`
 /// distributed notification: that notification fires unreliably per pane,
 /// requires a signed binary on macOS 15+, and the apps that use it (alt-tab,
-/// Loop) pair it with a polling backstop anyway. For a bounded onboarding
-/// wait, the backstop alone is simpler and reacts within half a second.
+/// Loop) pair it with a polling backstop anyway.
 public enum PermissionMonitor {
-    #if os(macOS)
-    /// Poll only during an explicit onboarding request. Errors remain errors.
-    @MainActor
-    public static func waitForGrant(
-        check: @escaping @MainActor () async throws -> Bool,
-        timeout: Duration = .seconds(180)
-    ) async throws -> Bool {
-        let clock = ContinuousClock()
-        let deadline = clock.now + timeout
-        repeat {
-            guard !Task.isCancelled else { return false }
-            if try await check() { return !Task.isCancelled }
-            try? await Task.sleep(until: min(deadline, clock.now + .milliseconds(500)))
-        } while clock.now < deadline
-        return false
-    }
-    #endif
-
-    /// Resolves `true` as soon as `permission` is granted, or `false` on
-    /// timeout or task cancellation.
-    public static func waitForGrant(
-        of permission: SystemPermission,
-        timeout: Duration = .seconds(180)
-    ) async -> Bool {
-        let clock = ContinuousClock()
-        let deadline = clock.now + timeout
-        repeat {
-            guard !Task.isCancelled else { return false }
-            if permission.isGranted { return true }
-            try? await Task.sleep(until: min(deadline, clock.now + .milliseconds(500)))
-        } while clock.now < deadline
-        return false
-    }
-
     /// Yields the current status immediately, then again whenever it changes.
     /// Ends when the consuming task is cancelled.
-    public static func updates(
-        for permission: SystemPermission,
-        every interval: Duration = .seconds(1)
-    ) -> AsyncStream<Bool> {
+    public static func updates(for permission: SystemPermission) -> AsyncStream<Bool> {
         AsyncStream { continuation in
             let task = Task {
-                var last = permission.isGranted
-                continuation.yield(last)
+                var last: Bool?
                 while !Task.isCancelled {
-                    try? await Task.sleep(for: interval)
                     let current = permission.isGranted
                     if current != last {
                         last = current
                         continuation.yield(current)
                     }
+                    try? await Task.sleep(for: .seconds(1))
                 }
-                continuation.finish()
             }
             continuation.onTermination = { _ in task.cancel() }
         }
     }
+
+    /// Returns `false` on timeout or cancellation. Errors remain errors.
+    @MainActor
+    static func waitForGrant(
+        timeout: Duration = .seconds(180),
+        check: @MainActor () async throws -> Bool
+    ) async throws -> Bool {
+        let clock = ContinuousClock()
+        let deadline = clock.now + timeout
+        while !Task.isCancelled, clock.now < deadline {
+            if try await check() { return !Task.isCancelled }
+            try? await Task.sleep(until: min(deadline, clock.now + .milliseconds(500)))
+        }
+        return false
+    }
 }
+#endif

@@ -7,13 +7,13 @@ import IOKit.hid
 
 /// A macOS privacy permission that GrantKit can check and guide the user
 /// through granting.
-public enum SystemPermission: String, CaseIterable, Identifiable, Sendable {
+public enum SystemPermission: CaseIterable, Identifiable, Sendable {
     case microphone
     case accessibility
     case inputMonitoring
     case screenRecording
 
-    public var id: String { rawValue }
+    public var id: Self { self }
 
     /// The name macOS uses for this permission in System Settings.
     public var title: LocalizedStringResource {
@@ -46,11 +46,7 @@ public enum SystemPermission: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Deep link to this permission's pane in System Settings.
-    public var settingsURL: URL {
-        URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?\(paneAnchor)")!
-    }
-
+    /// The anchor of this permission's pane in System Settings.
     var paneAnchor: String {
         switch self {
         case .microphone: "Privacy_Microphone"
@@ -59,15 +55,26 @@ public enum SystemPermission: String, CaseIterable, Identifiable, Sendable {
         case .screenRecording: "Privacy_ScreenCapture"
         }
     }
+}
 
-    /// The service name `tccutil` uses for this permission.
-    var tccServiceName: String {
+/// A settings destination, not a claim that another app has permission.
+public enum PermissionPane: Sendable {
+    case system(SystemPermission)
+    case fullDiskAccess
+
+    var title: LocalizedStringResource {
         switch self {
-        case .microphone: "Microphone"
-        case .accessibility: "Accessibility"
-        case .inputMonitoring: "ListenEvent"
-        case .screenRecording: "ScreenCapture"
+        case .system(let permission): permission.title
+        case .fullDiskAccess: LocalizedStringResource("Full Disk Access", bundle: #bundle, comment: "The Full Disk Access pane in System Settings > Privacy & Security.")
         }
+    }
+
+    var settingsURL: URL {
+        let anchor = switch self {
+        case .system(let permission): permission.paneAnchor
+        case .fullDiskAccess: "Privacy_AllFiles"
+        }
+        return URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?\(anchor)")!
     }
 }
 #endif

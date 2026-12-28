@@ -3,8 +3,7 @@ import SwiftUI
 
 /// Common setup-step layout: a hero graphic, a title, one short explanation,
 /// and the step's own controls, centered so each step reads as one focused
-/// card. Public so a host app's own onboarding steps share the exact layout
-/// GrantKit's ``PermissionStep`` uses.
+/// card.
 public struct StepScaffold<Hero: View, Controls: View>: View {
     private let title: LocalizedStringResource
     private let subtitle: LocalizedStringResource
@@ -69,5 +68,4 @@ public struct HeroSymbol: View {
             .accessibilityHidden(true)
     }
 }
-
 #endif
