@@ -21,7 +21,6 @@ public struct PermissionStep: View {
 
     @State private var status: PermissionStatus
     @State private var isRequesting = false
-    @State private var hasScheduledAdvance = false
 
     public init(
         _ permission: SystemPermission,
@@ -96,8 +95,7 @@ public struct PermissionStep: View {
                 // a grant that lands while the step is showing, almost
                 // immediately when the step is already satisfied as it
                 // appears — there is nothing left to do on it.
-                if granted, !hasScheduledAdvance {
-                    hasScheduledAdvance = true
+                if granted {
                     try? await Task.sleep(for: .seconds(isInitialValue ? 0.6 : 0.9))
                     guard !Task.isCancelled else { return }
                     onContinue()
