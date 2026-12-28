@@ -12,14 +12,23 @@ final class GuidancePanelController: NSObject {
     private let panelState = GuidancePanelState()
     private let onUserDismiss: () -> Void
 
-    private var followTask: Task<Void, Never>?
-    private var displayLink: CADisplayLink?
-    private var flight: Flight?
-    private var pendingSourceFrame: CGRect?
-    private var isPresented = false
-    private var isDismissed = false
+    private enum Phase {
+        case waitingForSettings(source: CGRect)
+        case flying(Flight, CADisplayLink)
+        case docked
+        case dismissed
+    }
 
-    init(permission: PermissionPane, app: AppIdentity, onUserDismiss: @escaping () -> Void) {
+    private var phase: Phase
+    private var followTask: Task<Void, Never>?
+
+    init(
+        permission: PermissionPane,
+        app: AppIdentity,
+        flyingFrom source: CGRect,
+        onUserDismiss: @escaping () -> Void
+    ) {
+        phase = .waitingForSettings(source: source)
         self.onUserDismiss = onUserDismiss
         panel = NSPanel(
             contentRect: .zero,
@@ -45,18 +54,18 @@ final class GuidancePanelController: NSObject {
         panel.setContentSize(hosting.fittingSize)
     }
 
-    func show(flyingFrom sourceFrame: CGRect?) {
-        pendingSourceFrame = sourceFrame
+    func show() {
+        let panelSize = panel.frame.size
         followTask = Task { [weak self] in
-            await self?.follow()
+            await self?.follow(panelSize: panelSize)
         }
     }
 
     func dismiss() {
-        guard !isDismissed else { return }
-        isDismissed = true
+        if case .dismissed = phase { return }
+        if case .flying(_, let displayLink) = phase { displayLink.invalidate() }
+        phase = .dismissed
         followTask?.cancel()
-        stopFlight()
         panel.orderOut(nil)
         panel.contentView = nil
     }
@@ -70,7 +79,7 @@ final class GuidancePanelController: NSObject {
 
     /// Repositions against the System Settings window until dismissed, and
     /// ends the whole flow when the user quits System Settings.
-    private func follow() async {
+    private func follow(panelSize: CGSize) async {
         var settingsSeenRunning = false
         while !Task.isCancelled {
             if SettingsWindowLocator.isSettingsRunning {
@@ -81,8 +90,8 @@ final class GuidancePanelController: NSObject {
             }
 
             if let snapshot = SettingsWindowLocator.frontmostWindow() {
-                dock(to: snapshot)
-            } else if isPresented, flight == nil {
+                dock(GuidancePanelDock(panelSize: panelSize, beside: snapshot))
+            } else if case .docked = phase {
                 // Settings lost frontmost or has no usable window; hide until
                 // it comes back rather than floating over unrelated apps.
                 panel.orderOut(nil)
@@ -92,67 +101,23 @@ final class GuidancePanelController: NSObject {
         }
     }
 
-    private func dock(to snapshot: SettingsWindowLocator.Snapshot) {
-        let target = dockFrame(for: snapshot)
-
-        guard isPresented else {
-            isPresented = true
-            if let sourceFrame = pendingSourceFrame {
-                startFlight(from: sourceFrame, to: target)
-            } else {
-                panel.setFrame(target, display: true)
-                panel.orderFrontRegardless()
-            }
-            return
+    private func dock(_ dock: GuidancePanelDock) {
+        if panelState.arrowDirection != dock.arrowDirection {
+            panelState.arrowDirection = dock.arrowDirection
         }
 
-        if flight != nil {
-            flight?.destination = target
-        } else {
-            panel.setFrameOrigin(target.origin)
+        switch phase {
+        case .waitingForSettings(let source):
+            startFlight(from: source, to: dock.frame)
+        case .flying(var flight, let displayLink):
+            flight.destination = dock.frame
+            phase = .flying(flight, displayLink)
+        case .docked:
+            panel.setFrameOrigin(dock.frame.origin)
             panel.orderFrontRegardless()
+        case .dismissed:
+            break
         }
-    }
-
-    /// System Settings' sidebar has a fixed width. The left dock lays the
-    /// panel over it so the panel's right edge meets the content pane where
-    /// the permission list begins — visually attached to the window, arrow
-    /// pointing straight at the list.
-    private static let settingsSidebarWidth: CGFloat = 210
-
-    /// Over the Settings window's sidebar at the top left, ending where the
-    /// content pane begins. The sidebar is the only thing under the panel
-    /// there, so it never crowds the permission list — unlike the right side,
-    /// where the list and its toggles live. When the window hugs the left
-    /// screen edge, the panel docks fully outside on the right instead, and
-    /// only if both fail does it rest inside the window, tucked into its
-    /// bottom-right corner with the up-arrow pointing at the list above.
-    /// Always clamped to the visible frame.
-    private func dockFrame(for snapshot: SettingsWindowLocator.Snapshot) -> CGRect {
-        let size = panel.frame.size
-        var direction = GuidanceArrowDirection.right
-        var origin = CGPoint(
-            x: snapshot.frame.minX + Self.settingsSidebarWidth - size.width,
-            y: snapshot.frame.maxY - size.height - 72
-        )
-        if origin.x < snapshot.visibleFrame.minX + 8 {
-            origin.x = snapshot.frame.maxX + 12
-            direction = .left
-        }
-        if origin.x + size.width > snapshot.visibleFrame.maxX - 8 {
-            origin.x = snapshot.frame.maxX - size.width - 20
-            origin.y = snapshot.frame.minY + 16
-            direction = .up
-        }
-        if panelState.arrowDirection != direction {
-            panelState.arrowDirection = direction
-        }
-        origin.x = max(origin.x, snapshot.visibleFrame.minX + 8)
-        origin.y = min(
-            max(origin.y, snapshot.visibleFrame.minY + 8),
-            snapshot.visibleFrame.maxY - size.height - 8
-        )
-        return CGRect(origin: origin, size: size)
     }
 
     // MARK: Flight animation
@@ -201,38 +166,30 @@ final class GuidancePanelController: NSObject {
         }
     }
 
-    private func startFlight(from sourceFrame: CGRect, to target: CGRect) {
-        flight = Flight(start: sourceFrame, destination: target)
+    private func startFlight(from source: CGRect, to destination: CGRect) {
+        let flight = Flight(start: source, destination: destination)
         panel.alphaValue = 0.9
-        panel.setFrame(sourceFrame, display: false)
+        panel.setFrame(source, display: false)
         panel.orderFrontRegardless()
 
-        let link = panel.displayLink(target: self, selector: #selector(stepFlight))
-        link.add(to: .main, forMode: .common)
-        displayLink = link
+        let displayLink = panel.displayLink(target: self, selector: #selector(stepFlight))
+        displayLink.add(to: .main, forMode: .common)
+        phase = .flying(flight, displayLink)
     }
 
     @objc
     private func stepFlight() {
-        guard let flight else {
-            stopFlight()
-            return
-        }
+        guard case .flying(let flight, let displayLink) = phase else { return }
         if flight.isFinished {
+            displayLink.invalidate()
+            phase = .docked
             panel.alphaValue = 1
             panel.setFrame(flight.destination, display: true)
-            self.flight = nil
-            stopFlight()
             return
         }
         let frame = flight.frame()
         panel.alphaValue = 0.9 + 0.1 * min(1, (CACurrentMediaTime() - flight.startTime) / Flight.duration)
         panel.setFrame(frame, display: true)
-    }
-
-    private func stopFlight() {
-        displayLink?.invalidate()
-        displayLink = nil
     }
 }
 #endif

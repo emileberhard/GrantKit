@@ -37,8 +37,8 @@ public enum PermissionGuide {
         if try await check() { return true }
         NSWorkspace.shared.open(pane.settingsURL)
         let wait = Task { try await PermissionMonitor.waitForGrant(check: check, timeout: timeout) }
-        let panel = GuidancePanelController(permission: pane, app: app) { wait.cancel() }
-        panel.show(flyingFrom: mouseSourceFrame())
+        let panel = GuidancePanelController(permission: pane, app: app, flyingFrom: mouseSourceFrame()) { wait.cancel() }
+        panel.show()
         defer { wait.cancel(); panel.dismiss() }
         return try await withTaskCancellationHandler {
             try await wait.value

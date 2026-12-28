@@ -8,9 +8,9 @@ import CoreGraphics
 /// `CGWindowListCopyWindowInfo` returns window metadata (owner, bounds,
 /// layer) without any permission; only reading pixels needs Screen Recording.
 enum SettingsWindowLocator {
-    static let settingsBundleIdentifier = "com.apple.systempreferences"
+    private static let settingsBundleIdentifier = "com.apple.systempreferences"
 
-    struct Snapshot: Equatable {
+    struct Snapshot {
         let frame: CGRect
         let visibleFrame: CGRect
     }
@@ -19,15 +19,11 @@ enum SettingsWindowLocator {
         !NSRunningApplication.runningApplications(withBundleIdentifier: settingsBundleIdentifier).isEmpty
     }
 
-    static var isSettingsFrontmost: Bool {
-        NSWorkspace.shared.frontmostApplication?.bundleIdentifier == settingsBundleIdentifier
-    }
-
     /// The System Settings main window in AppKit screen coordinates, or nil
     /// while Settings is not frontmost or has no usable window yet.
     static func frontmostWindow() -> Snapshot? {
-        guard isSettingsFrontmost,
-              let app = NSRunningApplication.runningApplications(withBundleIdentifier: settingsBundleIdentifier).first,
+        guard let app = NSWorkspace.shared.frontmostApplication,
+              app.bundleIdentifier == settingsBundleIdentifier,
               let windowInfo = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
         else { return nil }
 
@@ -35,15 +31,10 @@ enum SettingsWindowLocator {
             guard let ownerPID = info[kCGWindowOwnerPID as String] as? pid_t,
                   ownerPID == app.processIdentifier,
                   let layer = info[kCGWindowLayer as String] as? Int, layer == 0,
-                  let bounds = info[kCGWindowBounds as String] as? [String: CGFloat]
+                  let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+                  let cgFrame = CGRect(dictionaryRepresentation: bounds as CFDictionary)
             else { return nil }
 
-            let cgFrame = CGRect(
-                x: bounds["X"] ?? 0,
-                y: bounds["Y"] ?? 0,
-                width: bounds["Width"] ?? 0,
-                height: bounds["Height"] ?? 0
-            )
             // Ignore sheets, toolbars, and other small accessory windows.
             guard cgFrame.width > 320, cgFrame.height > 240 else { return nil }
             return appKitSnapshot(from: cgFrame)
