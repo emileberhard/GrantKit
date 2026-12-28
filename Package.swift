@@ -10,7 +10,6 @@ let package = Package(
     ],
     products: [
         .library(name: "GrantKit", targets: ["GrantKit"]),
-        .executable(name: "GrantKitDemo", targets: ["GrantKitDemo"]),
     ],
     targets: [
         .target(name: "GrantKit"),
