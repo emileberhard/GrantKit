@@ -3,21 +3,20 @@ import Foundation
 import Testing
 @testable import GrantKit
 
-@Suite struct SystemPermissionTests {
-    @Test func settingsURLsUseThePrivacySecurityPane() {
-        for permission in SystemPermission.allCases {
-            let url = permission.settingsURL.absoluteString
-            #expect(url.hasPrefix("x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_"))
-        }
+@Suite struct SettingsDestinationTests {
+    @Test(arguments: [
+        (.system(.microphone), "Privacy_Microphone"),
+        (.system(.accessibility), "Privacy_Accessibility"),
+        (.system(.inputMonitoring), "Privacy_ListenEvent"),
+        (.system(.screenRecording), "Privacy_ScreenCapture"),
+        (.fullDiskAccess, "Privacy_AllFiles"),
+    ] as [(PermissionPane, String)])
+    func paneOpensItsPrivacySecurityAnchor(pane: PermissionPane, anchor: String) {
+        #expect(pane.settingsURL.absoluteString == "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?\(anchor)")
     }
+}
 
-    @Test func paneAnchorsMatchSystemSettings() {
-        #expect(SystemPermission.microphone.paneAnchor == "Privacy_Microphone")
-        #expect(SystemPermission.accessibility.paneAnchor == "Privacy_Accessibility")
-        #expect(SystemPermission.inputMonitoring.paneAnchor == "Privacy_ListenEvent")
-        #expect(SystemPermission.screenRecording.paneAnchor == "Privacy_ScreenCapture")
-    }
-
+@Suite struct LocalizationTests {
     @Test func titlesResolveFromThePackageCatalog() {
         var title = SystemPermission.inputMonitoring.title
         title.locale = Locale(identifier: "sv")
@@ -26,11 +25,31 @@ import Testing
         #expect(String(localized: title) == "Input Monitoring")
     }
 
-    @Test func tccServiceNamesMatchTccutil() {
-        #expect(SystemPermission.microphone.tccServiceName == "Microphone")
-        #expect(SystemPermission.accessibility.tccServiceName == "Accessibility")
-        #expect(SystemPermission.inputMonitoring.tccServiceName == "ListenEvent")
-        #expect(SystemPermission.screenRecording.tccServiceName == "ScreenCapture")
+    @Test func everyStringHasEveryCatalogLanguage() throws {
+        let catalogURL = URL(filePath: #filePath)
+            .deletingLastPathComponent()
+            .appending(path: "../../Sources/GrantKit/Localizable.xcstrings")
+        let catalog = try JSONDecoder().decode(StringCatalog.self, from: Data(contentsOf: catalogURL))
+        let languages = Set(catalog.strings.values.flatMap { $0.translatedLanguages })
+        #expect(languages.contains("sv"))
+        for (key, entry) in catalog.strings {
+            #expect(entry.translatedLanguages == languages, "\(key)")
+        }
+    }
+
+    private struct StringCatalog: Decodable {
+        struct Entry: Decodable {
+            struct Localization: Decodable {
+                struct Unit: Decodable { let state: String }
+                let stringUnit: Unit
+            }
+            let localizations: [String: Localization]?
+
+            var translatedLanguages: Set<String> {
+                Set((localizations ?? [:]).filter { $0.value.stringUnit.state == "translated" }.keys)
+            }
+        }
+        let strings: [String: Entry]
     }
 }
 
@@ -39,6 +58,38 @@ import Testing
         let identity = AppIdentity.main
         #expect(!identity.displayName.isEmpty)
         #expect(identity.bundleURL == Bundle.main.bundleURL)
+    }
+}
+
+@Suite struct GuidancePanelDockTests {
+    private let panelSize = CGSize(width: 360, height: 120)
+    private let screen = CGRect(x: 0, y: 0, width: 1600, height: 1000)
+
+    private func placement(beside settings: CGRect) -> GuidancePanelDock {
+        GuidancePanelDock(panelSize: panelSize, beside: .init(frame: settings, visibleFrame: screen))
+    }
+
+    @Test func panelMeetsTheContentPaneOverTheSidebar() {
+        let dock = placement(beside: CGRect(x: 500, y: 200, width: 720, height: 600))
+        #expect(dock.frame == CGRect(x: 350, y: 608, width: 360, height: 120))
+        #expect(dock.arrowDirection == .right)
+    }
+
+    @Test func panelMovesRightOfAWindowAtTheLeftScreenEdge() {
+        let dock = placement(beside: CGRect(x: 0, y: 200, width: 720, height: 600))
+        #expect(dock.frame == CGRect(x: 732, y: 608, width: 360, height: 120))
+        #expect(dock.arrowDirection == .left)
+    }
+
+    @Test func panelRestsInsideAWindowThatFillsTheScreen() {
+        let dock = placement(beside: CGRect(x: 0, y: 0, width: 1600, height: 1000))
+        #expect(dock.frame == CGRect(x: 1220, y: 16, width: 360, height: 120))
+        #expect(dock.arrowDirection == .up)
+    }
+
+    @Test func panelStaysOnScreenBesideALowWindow() {
+        let dock = placement(beside: CGRect(x: 500, y: -500, width: 720, height: 600))
+        #expect(dock.frame.minY == 8)
     }
 }
 
@@ -57,9 +108,7 @@ import Testing
         #expect(midway.midY > start.midY)
     }
 }
-#endif
 
-#if os(macOS)
 @Suite @MainActor struct OwnerProbeTests {
     @Test func foreignOwnerDeterminesStatus() async throws {
         var calls = 0
