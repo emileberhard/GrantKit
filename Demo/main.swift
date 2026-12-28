@@ -2,7 +2,7 @@ import AppKit
 import GrantKit
 import SwiftUI
 
-// Run with: swift run GrantKitDemo
+// Run with: just demo
 //
 // Note: the demo runs as a bare executable, so the drag chip offers the
 // binary itself. That is enough to exercise the panel, the flight animation,

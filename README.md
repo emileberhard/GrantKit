@@ -6,12 +6,13 @@ system prompt; the rest open the exact System Settings pane with a floating
 panel that the user drags the app from straight into the permission list —
 the flow popularized by OpenAI's Codex app (and Sky before it).
 
-Requires macOS 26+ or iOS 26+, with the Swift toolchain in Xcode 27.2.
+Requires macOS 26+ or iOS 26+. The package manifest needs Swift 6.2 or later;
+CI builds with the Xcode version in `.xcode-version`.
 The macOS Accessibility and Input Monitoring flows require an unsandboxed host.
 GrantKit does not grant permissions itself; the user and operating system decide.
 
-Also builds for iOS 26+, where the same `SystemPermission` /
-`PermissionGuide` / `PermissionMonitor` API covers the microphone: a
+On iOS, `SystemPermission`, `PermissionGuide.request` and `PermissionMonitor`
+cover the microphone: a
 `.notDetermined` request shows the system prompt, a `.denied` one opens the
 app's Settings page (iOS terminates the app when the toggle flips, so derive
 onboarding from persistent state and resume on relaunch). iOS additionally
@@ -25,9 +26,9 @@ and tint, and its control spacing and primary-action padding are configurable.
 ## Installation
 
 Add `https://github.com/emileberhard/GrantKit.git` as a Swift package dependency
-and link the `GrantKit` product. Pin the initial release with
-`.package(url: "https://github.com/emileberhard/GrantKit.git", exact: "0.1.0")`.
-There are no external package or bundled binary dependencies.
+and link the `GrantKit` product, pinned to a version from
+[Releases](https://github.com/emileberhard/GrantKit/releases). There are no
+external package or bundled binary dependencies.
 
 ## Usage
 
@@ -46,7 +47,7 @@ for await granted in PermissionMonitor.updates(for: .accessibility) {
 }
 ```
 
-`request` checks the calling app only. For another permission owner, use
+`request` checks the calling app only. For another permission owner on macOS, use
 `PermissionGuide.guide(to:app:timeout:check:)`. Supply its `AppIdentity` and
 an async, throwing check executed by that owner. `.system(.screenRecording)`
 and `.fullDiskAccess` are settings destinations; they do not imply that the
@@ -81,9 +82,8 @@ Info.plist.
 
 ## Demo
 
-```bash
-swift run GrantKitDemo
-```
+`just demo` runs it. The demo is macOS-only and shows microphone status without
+requesting it, because a bare executable has no usage-description Info.plist.
 
 Prior art studied: [zats/permiso](https://github.com/zats/permiso),
 [jaywcjlove/PermissionFlow](https://github.com/jaywcjlove/PermissionFlow),
@@ -92,9 +92,9 @@ plus the permission handling in alt-tab-macos, Loop, Ice, and DockDoor.
 
 ## Development
 
-Select Xcode matching `.xcode-version`, then run `just test` and `just build-ios`.
-The demo is macOS-only and microphone status-only because a bare executable
-has no usage-description Info.plist. Tests do not request real permissions.
+Run `just test` and `just build-ios`. Both use the installed Xcode that
+`.xcode-version` names and fail if it is missing. Tests do not request real
+permissions.
 
 See [PRIVACY.md](PRIVACY.md) for the package’s local data handling and the
 responsibilities of host apps.
