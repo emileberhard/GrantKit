@@ -1,6 +1,7 @@
 #if os(macOS)
 import Foundation
 import Testing
+import os
 @testable import GrantKit
 
 @Suite struct SettingsDestinationTests {
@@ -110,6 +111,21 @@ import Testing
         let end = CGRect(x: 600, y: 0, width: 32, height: 32)
         let midway = GuidancePanelController.Flight.interpolate(from: start, to: end, progress: 0.5)
         #expect(midway.midY > start.midY)
+    }
+}
+
+#if os(macOS)
+@Suite struct PermissionUpdatesTests {
+    @Test(.timeLimit(.minutes(1))) func finishedRequestIsReportedWithoutWaitingForThePoll() async {
+        let granted = OSAllocatedUnfairLock(initialState: false)
+        let updates = PermissionMonitor.updates(every: .seconds(3600)) { granted.withLock { $0 } }
+        var iterator = updates.makeAsyncIterator()
+        let initial = await iterator.next()
+        #expect(initial == false)
+        granted.withLock { $0 = true }
+        NotificationCenter.default.post(name: PermissionMonitor.requestFinished, object: nil)
+        let updated = await iterator.next()
+        #expect(updated == true)
     }
 }
 
