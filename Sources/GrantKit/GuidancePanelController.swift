@@ -136,8 +136,7 @@ final class GuidancePanelController: NSObject {
 
         func frame() -> CGRect {
             let elapsed = max(0, CACurrentMediaTime() - startTime)
-            let omega = (2 * Double.pi) / Self.duration
-            let progress = min(1, 1 - exp(-omega * elapsed) * (1 + omega * elapsed))
+            let progress = Spring(response: Self.duration, dampingRatio: 1).value(target: 1.0, time: elapsed)
             return Self.interpolate(from: start, to: destination, progress: progress)
         }
 

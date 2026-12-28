@@ -13,8 +13,8 @@ of every committed file and message. Read the
   app's authorization, so `guide(to:app:timeout:check:)` requires a check
   executed by the real owner.
 - Owner checks must bound their work and cooperate with cancellation. Their
-  errors propagate, but a dismissed or cancelled wait returns false however its
-  check ends; polling checks its deadline between completed checks.
+  errors propagate, but a dismissed or cancelled wait returns false when its
+  check returns or throws CancellationError; polling checks its deadline between completed checks.
 - Never reset existing permission grants as an onboarding side effect.
 - iOS onboarding views stay theme-neutral; the host owns sequencing and style.
 - Public titles are `LocalizedStringResource`, so host literals resolve in the

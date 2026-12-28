@@ -4,18 +4,10 @@ import SwiftUI
 
 /// Where the guidance panel sits relative to the permission list, which
 /// decides where the drag arrow points and on which side of the chip it sits.
-enum GuidanceArrowDirection {
-    case left
-    case right
-    case up
-
-    var systemImage: String {
-        switch self {
-        case .left: "arrow.left"
-        case .right: "arrow.right"
-        case .up: "arrow.up"
-        }
-    }
+enum GuidanceArrowDirection: String {
+    case left = "arrow.left"
+    case right = "arrow.right"
+    case up = "arrow.up"
 }
 
 /// Live view state owned by the panel controller: the dock position (and so
@@ -74,7 +66,7 @@ struct GuidancePanelView: View {
     }
 
     private var arrow: some View {
-        Image(systemName: state.arrowDirection.systemImage)
+        Image(systemName: state.arrowDirection.rawValue)
             .font(.system(size: 20, weight: .bold))
             .foregroundStyle(.tint)
             .frame(width: 24)

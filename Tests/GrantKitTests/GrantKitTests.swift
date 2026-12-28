@@ -114,7 +114,6 @@ import os
     }
 }
 
-#if os(macOS)
 @Suite struct PermissionUpdatesTests {
     @Test(.timeLimit(.minutes(1))) func finishedRequestIsReportedWithoutWaitingForThePoll() async {
         let granted = OSAllocatedUnfairLock(initialState: false)

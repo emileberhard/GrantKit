@@ -43,7 +43,7 @@ public enum PermissionGuide {
         if try await check() { return true }
         try Task.checkCancellation()
         activePanel?.close()
-        NSWorkspace.shared.open(pane.settingsURL)
+        guard NSWorkspace.shared.open(pane.settingsURL) else { return false }
         let wait = Task { try await PermissionMonitor.waitForGrant(check: check, timeout: timeout) }
         let panel = GuidancePanelController(permission: pane, app: app, flyingFrom: mouseSourceFrame()) { wait.cancel() }
         activePanel = panel

@@ -21,10 +21,5 @@ public struct AppIdentity: Sendable {
             bundleURL: bundle.bundleURL
         )
     }
-
-    @MainActor
-    var icon: NSImage {
-        NSWorkspace.shared.icon(forFile: bundleURL.path)
-    }
 }
 #endif

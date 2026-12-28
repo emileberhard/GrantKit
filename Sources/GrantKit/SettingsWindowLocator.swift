@@ -27,7 +27,7 @@ enum SettingsWindowLocator {
               let windowInfo = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
         else { return nil }
 
-        let candidates = windowInfo.compactMap { info -> Snapshot? in
+        let candidates = windowInfo.compactMap { info -> CGRect? in
             guard let ownerPID = info[kCGWindowOwnerPID as String] as? pid_t,
                   ownerPID == app.processIdentifier,
                   let layer = info[kCGWindowLayer as String] as? Int, layer == 0,
@@ -37,44 +37,17 @@ enum SettingsWindowLocator {
 
             // Ignore sheets, toolbars, and other small accessory windows.
             guard cgFrame.width > 320, cgFrame.height > 240 else { return nil }
-            return appKitSnapshot(from: cgFrame)
+            return cgFrame
         }
 
-        return candidates.max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
-    }
-
-    /// Converts a CG window frame (origin top-left of the main display) to
-    /// AppKit screen coordinates (origin bottom-left), on the screen the
-    /// window mostly overlaps.
-    private static func appKitSnapshot(from cgFrame: CGRect) -> Snapshot {
-        let screens = NSScreen.screens.compactMap { screen -> (frame: CGRect, visibleFrame: CGRect, cgBounds: CGRect)? in
-            guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else {
-                return nil
-            }
-            let displayID = CGDirectDisplayID(number.uint32Value)
-            return (screen.frame, screen.visibleFrame, CGDisplayBounds(displayID))
+        let screens = NSScreen.screens
+        guard var frame = candidates.max(by: { $0.area < $1.area }),
+              let primary = screens.first else { return nil }
+        frame.origin.y = primary.frame.height - frame.maxY
+        let screen = screens.max {
+            $0.frame.intersection(frame).area < $1.frame.intersection(frame).area
         }
-
-        let matched = screens
-            .filter { $0.cgBounds.intersects(cgFrame) }
-            .max { lhs, rhs in
-                lhs.cgBounds.intersection(cgFrame).area < rhs.cgBounds.intersection(cgFrame).area
-            }
-
-        guard let matched else {
-            let visibleFrame = NSScreen.main?.visibleFrame ?? CGRect(origin: .zero, size: cgFrame.size)
-            return Snapshot(frame: cgFrame, visibleFrame: visibleFrame)
-        }
-
-        let localX = cgFrame.minX - matched.cgBounds.minX
-        let localY = cgFrame.minY - matched.cgBounds.minY
-        let frame = CGRect(
-            x: matched.frame.minX + localX,
-            y: matched.frame.maxY - localY - cgFrame.height,
-            width: cgFrame.width,
-            height: cgFrame.height
-        )
-        return Snapshot(frame: frame, visibleFrame: matched.visibleFrame)
+        return Snapshot(frame: frame, visibleFrame: (screen ?? primary).visibleFrame)
     }
 }
 
