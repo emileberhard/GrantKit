@@ -14,6 +14,10 @@ public enum PermissionGuide {
     ) async -> Bool {
         if permission.isGranted { return true }
         if permission == .microphone {
+            if AVCaptureDevice.authorizationStatus(for: .audio) == .denied {
+                NSWorkspace.shared.open(permission.settingsURL)
+                return false
+            }
             return await AVCaptureDevice.requestAccess(for: .audio)
         }
         // This check cannot throw, so the only error is cancellation before the

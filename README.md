@@ -60,7 +60,8 @@ while a check is running. Full Disk Access needs a concrete, bounded protected-f
 by the application, not a guessed global API.
 
 Microphone requests require `NSMicrophoneUsageDescription` in the host app's
-Info.plist.
+Info.plist. After a denial the system does not ask again, so `request` opens the
+Microphone pane and returns `false`; observe the later grant with `updates`.
 
 ## What it does under the hood
 
