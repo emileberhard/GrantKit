@@ -6,15 +6,16 @@ of every committed file and message.
 
 ## Ownership and invariants
 
-- `SystemPermission*.swift` owns own-process authorization checks;
-  `PermissionGuide*.swift` owns requests and Settings navigation.
+- `SystemPermission.swift` owns own-process authorization checks and Settings
+  destinations; `PermissionGuide.swift` owns requests. On iOS both live in
+  `SystemPermissioniOS.swift`.
 - `PermissionMonitor.swift` owns cancellable polling. Owner checks must bound
   their work and cooperate with cancellation. Their errors propagate, including
   cancellation errors; polling checks its deadline between completed checks.
-- macOS panel, drag chip and window locator files own presentation only.
+- macOS panel, drag chip and Settings window files own presentation only.
   Never reset existing permission grants as an onboarding side effect.
 - `PermissionPane` describes a destination, not authorization for another app.
-  `guide(to:app:timeout:check:)` requires a check executed by the real owner.
+  `guide(to:app:check:)` requires a check executed by the real owner.
 - iOS onboarding views stay theme-neutral; the host owns sequencing and style.
 - User-facing text lives in `Sources/GrantKit/Localizable.xcstrings` (English
   source, Swedish) and resolves with `bundle: #bundle`. Public titles are

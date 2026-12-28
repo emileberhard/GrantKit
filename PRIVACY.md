@@ -11,8 +11,8 @@ so the user can drop it into System Settings.
 
 On iOS it reads microphone authorization status and can display the system
 permission prompt or open the host app’s Settings page. The host must provide
-its own microphone usage description. Reusable onboarding views display local
-permission state and play success haptics.
+its own microphone usage description. Reusable onboarding views display only what
+the host gives them.
 
 A host can supply a permission check for another owner. That operation’s data
 handling belongs to the host. Host apps also own onboarding state, usage

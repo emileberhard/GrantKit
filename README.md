@@ -10,24 +10,18 @@ Requires macOS 26+ or iOS 26+, with the Swift toolchain in Xcode 27.2.
 The macOS Accessibility and Input Monitoring flows require an unsandboxed host.
 GrantKit does not grant permissions itself; the user and operating system decide.
 
-Also builds for iOS 26+, where the same `SystemPermission` /
-`PermissionGuide` / `PermissionMonitor` API covers the microphone: a
+On iOS, `SystemPermission` and `PermissionGuide` cover the microphone: a
 `.notDetermined` request shows the system prompt, a `.denied` one opens the
-app's Settings page (iOS terminates the app when the toggle flips, so derive
-onboarding from persistent state and resume on relaunch). iOS additionally
-ships onboarding UI: `PermissionStep`, a drop-in SwiftUI step card that shows
-the right action for the permission's current state, plays a success haptic,
-and auto-advances on grant — built on a public `StepScaffold` +
-`HeroSymbol` so an app's own custom steps share the same layout. The UI stays
-host-themed: `PermissionStep` inherits the surrounding SwiftUI button style
-and tint, and its control spacing and primary-action padding are configurable.
+app's Settings page. iOS terminates the app when the toggle flips, so derive
+onboarding from persistent state and resume on relaunch. `StepScaffold` and
+`HeroSymbol` give an app's onboarding steps one shared layout and inherit its
+button style and tint.
 
 ## Installation
 
-Add `https://github.com/emileberhard/GrantKit.git` as a Swift package dependency
-and link the `GrantKit` product. Pin the initial release with
-`.package(url: "https://github.com/emileberhard/GrantKit.git", exact: "0.1.0")`.
-There are no external package or bundled binary dependencies.
+Add `https://github.com/emileberhard/GrantKit.git` as a Swift package
+dependency, pinned with `exact:` to a version tag, and link the `GrantKit`
+product. It has no external dependencies.
 
 ## Usage
 
@@ -40,22 +34,19 @@ if SystemPermission.accessibility.isGranted { ... }
 // Guided request — resolves when granted, dismissed, or timed out
 let granted = await PermissionGuide.request(.inputMonitoring)
 
-// Observe for a settings screen
+// Observe for a settings screen (macOS)
 for await granted in PermissionMonitor.updates(for: .accessibility) {
     ...
 }
 ```
 
 `request` checks the calling app only. For another permission owner, use
-`PermissionGuide.guide(to:app:timeout:check:)`. Supply its `AppIdentity` and
-an async, throwing check executed by that owner. `.system(.screenRecording)`
-and `.fullDiskAccess` are settings destinations; they do not imply that the
-presenting app can query another app's authorization. Owner checks must bound
-their own work and cooperate with cancellation. The initial check runs before
-the polling timeout starts; polling checks its deadline between completed
-checks. Check errors propagate, including cancellation errors when guidance is
-dismissed. Full Disk Access needs a concrete, bounded protected-file probe owned
-by the application, not a guessed global API.
+`PermissionGuide.guide(to:app:check:)`. Supply its `AppIdentity` and an async,
+throwing check executed by that owner, such as a protected-file probe for
+`.fullDiskAccess`. `PermissionPane` is a settings destination; it does not
+imply that the presenting app can query another app's authorization. Owner
+checks must bound their own work and cooperate with cancellation, and their
+errors propagate. The wait ends after three minutes.
 
 Microphone requests require `NSMicrophoneUsageDescription` in the host app's
 Info.plist.
@@ -72,9 +63,7 @@ Info.plist.
   `com.apple.accessibility.api` distributed notification was deliberately
   skipped: it fires unreliably per pane and the apps that use it keep a
   polling backstop anyway.
-- Existing grants are never reset during onboarding. A negative or cached
-  preflight does not prove a stale identity. Certificate repair is a separate,
-  deliberate administrative operation, not a side effect of requesting access.
+- Existing grants are never reset during onboarding.
 - Screen Recording's preflight is frozen per-process: a fresh grant reads as
   granted only after relaunch. macOS shows its own "Quit & Reopen" dialog in
   that flow.

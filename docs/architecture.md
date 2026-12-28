@@ -31,19 +31,8 @@ Boolean status API to mean unknown or an unverified other-process grant.
 
 ## Distribution
 
-The package preserves its existing Swift 6.2 manifest and macOS/iOS 26 minimums.
-Publication changes licensing and delivery, with no permission API or behavior
-migration. Apple system frameworks remain the only dependencies.
-
 Hosted CI compiles and tests macOS and compiles the iOS library without signing.
-An annotated version tag admits a release only after push or manually triggered
-default-branch CI passed on that exact commit. The initial public snapshot can
-run CI after Actions is enabled without changing its gated tree. A separate job receives write permission solely to publish the tag’s
-notes. Rebuilding binaries or adding a private runner would introduce state and
-credentials without serving a source-only SwiftPM release.
-
-A fresh public history excludes all previous GitHub surfaces. Existing consumers
-must move from private revision pins to the immutable public version. Preserving
-the public URL and package identity keeps that migration limited to pins and
-transport; retaining the old private commit at that URL would defeat the fresh
-history boundary. The private archive remains the recovery source.
+An annotated version tag admits a release only after CI passed on that exact
+default-branch commit. A separate job receives write permission solely to
+publish the tag's notes. Rebuilding binaries or adding a private runner would
+introduce state and credentials without serving a source-only SwiftPM release.
