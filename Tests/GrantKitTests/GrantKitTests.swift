@@ -1,6 +1,7 @@
 #if os(macOS)
 import Foundation
 import Testing
+import os
 @testable import GrantKit
 
 @Suite struct SystemPermissionTests {
@@ -60,6 +61,20 @@ import Testing
 #endif
 
 #if os(macOS)
+@Suite struct PermissionUpdatesTests {
+    @Test(.timeLimit(.minutes(1))) func finishedRequestIsReportedWithoutWaitingForThePoll() async {
+        let granted = OSAllocatedUnfairLock(initialState: false)
+        let updates = PermissionMonitor.updates(every: .seconds(3600)) { granted.withLock { $0 } }
+        var iterator = updates.makeAsyncIterator()
+        let initial = await iterator.next()
+        #expect(initial == false)
+        granted.withLock { $0 = true }
+        NotificationCenter.default.post(name: PermissionMonitor.requestFinished, object: nil)
+        let updated = await iterator.next()
+        #expect(updated == true)
+    }
+}
+
 @Suite @MainActor struct OwnerProbeTests {
     @Test func foreignOwnerDeterminesStatus() async throws {
         var calls = 0

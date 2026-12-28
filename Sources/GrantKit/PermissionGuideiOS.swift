@@ -22,6 +22,7 @@ public enum PermissionGuide {
         case .granted:
             return true
         case .notDetermined:
+            defer { NotificationCenter.default.post(name: PermissionMonitor.requestFinished, object: nil) }
             switch permission {
             case .microphone:
                 return await AVAudioApplication.requestRecordPermission()

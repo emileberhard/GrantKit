@@ -8,6 +8,8 @@ import Foundation
 /// Loop) pair it with a polling backstop anyway. For a bounded onboarding
 /// wait, the backstop alone is simpler and reacts within half a second.
 public enum PermissionMonitor {
+    static let requestFinished = Notification.Name("GrantKit.requestFinished")
+
     #if os(macOS)
     /// Poll only during an explicit onboarding request. Errors remain errors.
     @MainActor
@@ -48,13 +50,34 @@ public enum PermissionMonitor {
         for permission: SystemPermission,
         every interval: Duration = .seconds(1)
     ) -> AsyncStream<Bool> {
+        updates(every: interval) { permission.isGranted }
+    }
+
+    static func updates(
+        every interval: Duration,
+        check: @escaping @Sendable () -> Bool
+    ) -> AsyncStream<Bool> {
         AsyncStream { continuation in
             let task = Task {
-                var last = permission.isGranted
+                let (wakes, wake) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+                let observer = NotificationCenter.default.addObserver(
+                    forName: requestFinished, object: nil, queue: nil
+                ) { _ in wake.yield() }
+                let timer = Task {
+                    while !Task.isCancelled {
+                        try? await Task.sleep(for: interval)
+                        wake.yield()
+                    }
+                }
+                defer {
+                    timer.cancel()
+                    NotificationCenter.default.removeObserver(observer)
+                }
+
+                var last = check()
                 continuation.yield(last)
-                while !Task.isCancelled {
-                    try? await Task.sleep(for: interval)
-                    let current = permission.isGranted
+                for await _ in wakes {
+                    let current = check()
                     if current != last {
                         last = current
                         continuation.yield(current)

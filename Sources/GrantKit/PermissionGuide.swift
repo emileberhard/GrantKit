@@ -11,6 +11,7 @@ public enum PermissionGuide {
         timeout: Duration = .seconds(180)
     ) async -> Bool {
         if permission.isGranted { return true }
+        defer { NotificationCenter.default.post(name: PermissionMonitor.requestFinished, object: nil) }
         if permission == .microphone {
             return await AVCaptureDevice.requestAccess(for: .audio)
         }
