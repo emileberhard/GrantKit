@@ -45,13 +45,13 @@ jobs:
         run: |
           started=$SECONDS
           while :; do
-            state=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch "$DEFAULT_BRANCH" --commit "$GITHUB_SHA" --json status,conclusion,event \
-              --jq '[.[] | select(.event == "push" or .event == "workflow_dispatch")] | if any(.[]; .conclusion == "success") then "passed" elif any(.[]; .status != "completed") then "running" elif length > 0 then "failed" else "missing" end') \
+            state=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --event push --commit "$GITHUB_SHA" --json status,conclusion \
+              --jq 'if any(.[]; .conclusion == "success") then "passed" elif any(.[]; .status != "completed") then "running" elif length > 0 then "failed" else "missing" end') \
               || state=unknown
             case $state in
               passed) exit 0 ;;
               failed) echo "::error::CI failed on $GITHUB_SHA."; exit 1 ;;
-              missing) (( SECONDS - started < 120 )) || { echo "::error::No CI run exists for $GITHUB_SHA; run CI on $DEFAULT_BRANCH at this commit before tagging."; exit 1; } ;;
+              missing) (( SECONDS - started < 120 )) || { echo "::error::No CI run exists for $GITHUB_SHA; tag the commit a push to $DEFAULT_BRANCH ended on."; exit 1; } ;;
             esac
             sleep 10
           done
