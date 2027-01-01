@@ -4,7 +4,6 @@ Public MIT Swift package for permission guidance on macOS 26+ and iOS 26+.
 Keep secrets, personal data, private infrastructure and real user fixtures out
 of every committed file and message. Read the
 [architecture record](docs/architecture.md) before changing a boundary below.
-`CLAUDE.md` is a symlink to this file.
 
 ## Invariants
 
